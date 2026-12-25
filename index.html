@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FPS Retro</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="blocker">
+    <div id="instructions">
+      <h1>FPS RETRO</h1>
+      <p>Click to play</p>
+      <p>WASD = Move, SHIFT = Sprint, SPACE = Jump</p>
+      <p>Mouse = Look, Click = Shoot, R = Reload</p>
+    </div>
+  </div>
+  <div id="hud">
+    <div id="crosshair">+</div>
+    <div id="health">HP: 100</div>
+    <div id="ammo">30 / 90</div>
+    <div id="kills">Kills: 0</div>
+  </div>
+  <div id="damage-flash"></div>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+      "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
