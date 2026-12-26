@@ -1,51 +1,48 @@
 import * as THREE from 'three';
 import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
+import { playSound } from './audio.js';
+import { flashDamage } from './effects.js';
+
+const SPEED = 10;
+const SPRINT_MULT = 1.5;
+const JUMP_VELOCITY = 8;
+const GRAVITY = 20;
+const PLAYER_HEIGHT = 1.6;
+const PLAYER_RADIUS = 0.5;
 
 export function createPlayer(camera, scene, collidables) {
   const controls = new PointerLockControls(camera, document.body);
 
-  const blocker = document.getElementById('blocker');
-  const instructions = document.getElementById('instructions');
-
-  // Click to lock
-  instructions.addEventListener('click', () => {
-    controls.lock();
-  });
-
-  controls.addEventListener('lock', () => {
-    blocker.classList.add('hidden');
-  });
-
-  controls.addEventListener('unlock', () => {
-    blocker.classList.remove('hidden');
-  });
-
-  // Movement state
   const keys = {
     forward: false,
     backward: false,
     left: false,
     right: false,
-    sprint: false,
-    jump: false
+    sprint: false
   };
 
-  const velocity = new THREE.Vector3();
-  const direction = new THREE.Vector3();
-
-  const SPEED = 10;
-  const SPRINT_MULT = 1.5;
-  const JUMP_VELOCITY = 8;
-  const GRAVITY = 20;
-  const PLAYER_HEIGHT = 1.6;
-  const PLAYER_RADIUS = 0.5;
-
-  let canJump = true;
   let health = 100;
-  let justShot = false;
+  let eyeY = PLAYER_HEIGHT;
+  let vy = 0;
+  let canJump = true;
+  let bobTimer = 0;
+  let stepTimer = 0;
+  let isMoving = false;
+  let isSprinting = false;
+  let grounded = true;
 
-  // Key handlers
+  const direction = new THREE.Vector3();
+  const forward = new THREE.Vector3();
+  const strafe = new THREE.Vector3();
+  const desired = new THREE.Vector3();
+  const rayOrigin = new THREE.Vector3();
+  const rayDir = new THREE.Vector3();
+  const raycaster = new THREE.Raycaster();
+  const recoilEuler = new THREE.Euler(0, 0, 0, 'YXZ');
+  const up = new THREE.Vector3(0, 1, 0);
+
   document.addEventListener('keydown', (e) => {
+    if (!controls.isLocked) return;
     switch (e.code) {
       case 'KeyW': keys.forward = true; break;
       case 'KeyS': keys.backward = true; break;
@@ -55,9 +52,13 @@ export function createPlayer(camera, scene, collidables) {
       case 'ShiftRight': keys.sprint = true; break;
       case 'Space':
         if (canJump) {
-          velocity.y = JUMP_VELOCITY;
+          vy = JUMP_VELOCITY;
           canJump = false;
+          grounded = false;
         }
+        break;
+      case 'KeyR':
+        player.wantsToReload = true;
         break;
     }
   });
@@ -73,135 +74,138 @@ export function createPlayer(camera, scene, collidables) {
     }
   });
 
-  // Shooting
   document.addEventListener('mousedown', (e) => {
-    if (e.button === 0 && controls.isLocked) {
-      // Handled in update with weapon
-      player.wantsToShoot = true;
-    }
+    if (e.button === 0 && controls.isLocked) player.wantsToShoot = true;
   });
 
   document.addEventListener('mouseup', (e) => {
-    if (e.button === 0) {
-      player.wantsToShoot = false;
-    }
+    if (e.button === 0) player.wantsToShoot = false;
   });
 
-  // Reload
-  document.addEventListener('keydown', (e) => {
-    if (e.code === 'KeyR' && controls.isLocked) {
-      player.wantsToReload = true;
-    }
-  });
-
-  // Raycaster for collision
-  const raycaster = new THREE.Raycaster();
-
-  function checkCollision(position, moveDirection, collidables) {
-    raycaster.ray.origin.copy(position);
-    raycaster.ray.origin.y = PLAYER_HEIGHT / 2;
-    raycaster.ray.direction.copy(moveDirection).normalize();
-    raycaster.far = PLAYER_RADIUS + 0.1;
-
-    const intersects = raycaster.intersectObjects(collidables);
-    return intersects.length > 0;
+  function canStep(px, pz, dx, dz, dist) {
+    rayOrigin.set(px, 1.0, pz);
+    rayDir.set(dx, 0, dz);
+    raycaster.set(rayOrigin, rayDir);
+    raycaster.far = dist + PLAYER_RADIUS;
+    return raycaster.intersectObjects(collidables).length === 0;
   }
 
-  function update(delta, weapon) {
+  function update(delta) {
     if (!controls.isLocked) return;
 
-    // Shooting
-    if (player.wantsToShoot && weapon.canShoot()) {
-      weapon.shoot();
-      justShot = true;
-      player.justShot = true;
+    // movement input relative to camera yaw
+    controls.getDirection(forward);
+    forward.y = 0;
+    if (forward.lengthSq() < 0.0001) forward.set(0, 0, -1);
+    forward.normalize();
+    strafe.crossVectors(forward, up).normalize();
+
+    const z = Number(keys.forward) - Number(keys.backward);
+    const x = Number(keys.right) - Number(keys.left);
+    desired.set(0, 0, 0)
+      .addScaledVector(forward, z)
+      .addScaledVector(strafe, x);
+
+    const moving = desired.lengthSq() > 0;
+    if (moving) desired.normalize();
+
+    isSprinting = moving && keys.sprint && keys.forward;
+    const speed = SPEED * (isSprinting ? SPRINT_MULT : 1);
+
+    // move per axis for sliding along walls
+    const stepX = desired.x * speed * delta;
+    const stepZ = desired.z * speed * delta;
+    const pos = camera.position;
+
+    if (Math.abs(stepX) > 0.0001 && canStep(pos.x, pos.z, Math.sign(stepX), 0, Math.abs(stepX))) {
+      pos.x += stepX;
     }
-
-    // Reload
-    if (player.wantsToReload) {
-      weapon.reload();
-      player.wantsToReload = false;
+    if (Math.abs(stepZ) > 0.0001 && canStep(pos.x, pos.z, 0, Math.sign(stepZ), Math.abs(stepZ))) {
+      pos.z += stepZ;
     }
+    pos.x = Math.max(-48, Math.min(48, pos.x));
+    pos.z = Math.max(-48, Math.min(48, pos.z));
 
-    // Movement direction
-    direction.z = Number(keys.forward) - Number(keys.backward);
-    direction.x = Number(keys.right) - Number(keys.left);
-    direction.normalize();
-
-    const speed = SPEED * (keys.sprint ? SPRINT_MULT : 1);
-
-    // Apply horizontal movement
-    if (keys.forward || keys.backward) {
-      const moveDir = new THREE.Vector3();
-      controls.getDirection(moveDir);
-      moveDir.y = 0;
-      moveDir.normalize();
-
-      const moveAmount = direction.z * speed * delta;
-      const newPos = camera.position.clone().addScaledVector(moveDir, moveAmount);
-
-      if (!checkCollision(camera.position, moveDir.multiplyScalar(direction.z), collidables)) {
-        camera.position.addScaledVector(moveDir.normalize().multiplyScalar(direction.z), Math.abs(moveAmount));
-      }
-    }
-
-    if (keys.left || keys.right) {
-      const strafeDir = new THREE.Vector3();
-      controls.getDirection(strafeDir);
-      strafeDir.y = 0;
-      strafeDir.normalize();
-      strafeDir.cross(new THREE.Vector3(0, 1, 0));
-
-      const moveAmount = direction.x * speed * delta;
-
-      if (!checkCollision(camera.position, strafeDir.clone().multiplyScalar(direction.x), collidables)) {
-        camera.position.addScaledVector(strafeDir.multiplyScalar(direction.x), Math.abs(moveAmount));
-      }
-    }
-
-    // Gravity
-    velocity.y -= GRAVITY * delta;
-    camera.position.y += velocity.y * delta;
-
-    // Ground check
-    if (camera.position.y < PLAYER_HEIGHT) {
-      velocity.y = 0;
-      camera.position.y = PLAYER_HEIGHT;
+    // gravity / jump
+    vy -= GRAVITY * delta;
+    eyeY += vy * delta;
+    if (eyeY <= PLAYER_HEIGHT) {
+      eyeY = PLAYER_HEIGHT;
+      vy = 0;
       canJump = true;
+      grounded = true;
     }
 
-    // Keep in bounds
-    camera.position.x = Math.max(-48, Math.min(48, camera.position.x));
-    camera.position.z = Math.max(-48, Math.min(48, camera.position.z));
+    isMoving = moving && grounded;
+
+    // camera bob & footsteps
+    if (isMoving) {
+      bobTimer += delta * (isSprinting ? 13 : 9);
+      stepTimer -= delta;
+      if (stepTimer <= 0) {
+        stepTimer = isSprinting ? 0.32 : 0.45;
+        playSound('foot');
+      }
+    }
+    const bobOffset = isMoving ? Math.sin(bobTimer * 2) * 0.035 : 0;
+    pos.y = eyeY + bobOffset;
+
+    // sprint FOV kick
+    const targetFov = isSprinting ? 82 : 75;
+    if (Math.abs(camera.fov - targetFov) > 0.01) {
+      camera.fov += (targetFov - camera.fov) * Math.min(1, delta * 8);
+      camera.updateProjectionMatrix();
+    }
+  }
+
+  function applyRecoil(pitch, yaw) {
+    recoilEuler.setFromQuaternion(camera.quaternion);
+    recoilEuler.x = Math.max(-Math.PI / 2 + 0.05, Math.min(Math.PI / 2 - 0.05, recoilEuler.x + pitch));
+    recoilEuler.y += yaw;
+    recoilEuler.z = 0;
+    camera.quaternion.setFromEuler(recoilEuler);
   }
 
   function takeDamage(amount) {
     health -= amount;
     if (health < 0) health = 0;
-
-    // Flash effect
-    const flash = document.getElementById('damage-flash');
-    flash.classList.add('active');
-    setTimeout(() => flash.classList.remove('active'), 100);
-
+    flashDamage();
+    playSound('hurt');
     return health <= 0;
   }
 
-  function respawn() {
+  function reset() {
     camera.position.set(0, PLAYER_HEIGHT, 0);
-    velocity.set(0, 0, 0);
-    health = 100;
+    camera.quaternion.identity();
+    camera.rotation.set(0, 0, 0);
+    camera.fov = 75;
+    camera.updateProjectionMatrix();
+    eyeY = PLAYER_HEIGHT;
+    vy = 0;
     canJump = true;
+    grounded = true;
+    health = 100;
+    bobTimer = 0;
+    stepTimer = 0;
+    isMoving = false;
+    isSprinting = false;
+    for (const k in keys) keys[k] = false;
+    player.wantsToShoot = false;
+    player.wantsToReload = false;
   }
 
   const player = {
     controls,
-    velocity,
     update,
+    applyRecoil,
     takeDamage,
-    respawn,
+    reset,
+    lock() { controls.lock(); },
+    unlock() { controls.unlock(); },
     get health() { return health; },
     get position() { return camera.position; },
+    get isMoving() { return isMoving; },
+    get isSprinting() { return isSprinting; },
     justShot: false,
     wantsToShoot: false,
     wantsToReload: false

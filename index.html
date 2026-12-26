@@ -1,27 +1,138 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ms">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>FPS Retro</title>
+  <title>FPS Retro · Operasi Senyap</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='10' fill='%230d141f'/%3E%3Ccircle cx='32' cy='32' r='16' fill='none' stroke='%23ffb347' stroke-width='5'/%3E%3Cpath d='M32 6v16M32 42v16M6 32h16M42 32h16' stroke='%23ffb347' stroke-width='5'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <div id="blocker">
-    <div id="instructions">
+  <div id="damage-flash"></div>
+  <div id="low-health"></div>
+
+  <div id="hud" class="hidden">
+    <div id="crosshair" aria-hidden="true">
+      <span class="ch top"></span>
+      <span class="ch bottom"></span>
+      <span class="ch left"></span>
+      <span class="ch right"></span>
+    </div>
+    <div id="hitmarker" aria-hidden="true">
+      <span></span><span></span><span></span><span></span>
+    </div>
+
+    <div class="hud-panel top-left">
+      <div class="hud-label">MISI</div>
+      <div class="hud-title">PERTAHANAN</div>
+      <div class="hud-row">GELOMBANG <span id="wave-value">1 / 5</span></div>
+    </div>
+
+    <div class="hud-panel top-right">
+      <div class="hud-label">SKOR</div>
+      <div id="score-value" class="hud-title">00000</div>
+      <div class="hud-row">BUNUHAN <span id="kills-value">0</span></div>
+    </div>
+
+    <div class="hud-panel bottom-left">
+      <div class="hud-label">NYAWA</div>
+      <div class="health-row">
+        <span id="health-value">100</span>
+        <div class="health-bar"><div id="health-fill"></div></div>
+      </div>
+    </div>
+
+    <div class="hud-panel bottom-right">
+      <div class="hud-label">SENJATA · AR-7</div>
+      <div class="ammo-row">
+        <span id="ammo-value">30</span>
+        <span class="ammo-sep">/</span>
+        <span id="ammo-reserve">90</span>
+      </div>
+      <div id="reload-hint">TEKAN [R] UNTUK ISI PELURU</div>
+    </div>
+
+    <div id="banner"></div>
+  </div>
+
+  <div id="menu" class="screen">
+    <div class="panel menu-panel">
+      <div class="eyebrow">SINGLE PLAYER · FPS RETRO</div>
       <h1>FPS RETRO</h1>
-      <p>Click to play</p>
-      <p>WASD = Move, SHIFT = Sprint, SPACE = Jump</p>
-      <p>Mouse = Look, Click = Shoot, R = Reload</p>
+      <div class="subtitle">OPERASI SENYAP</div>
+      <p class="tagline">Pertahankan zon daripada 5 gelombang musuh.</p>
+      <button id="btn-start" class="btn primary">MULA MISI</button>
+      <button id="btn-difficulty" class="btn">KESUKARAN: SEDERHANA</button>
+      <button id="btn-settings" class="btn">TETAPAN</button>
+      <button id="btn-credits" class="btn">KREDIT</button>
+      <div class="best-line">SKOR TERBAIK: <span id="best-score">00000</span></div>
+      <div class="controls-hint">
+        <span><b>WASD</b> Gerak</span>
+        <span><b>SHIFT</b> Lari</span>
+        <span><b>SPACE</b> Lompat</span>
+        <span><b>KLIK</b> Tembak</span>
+        <span><b>R</b> Isi Peluru</span>
+        <span><b>ESC</b> Rehat</span>
+      </div>
     </div>
   </div>
-  <div id="hud">
-    <div id="crosshair">+</div>
-    <div id="health">HP: 100</div>
-    <div id="ammo">30 / 90</div>
-    <div id="kills">Kills: 0</div>
+
+  <div id="settings" class="screen hidden">
+    <div class="panel">
+      <div class="eyebrow">TETAPAN</div>
+      <h2>TETAPAN</h2>
+      <label class="setting-row">
+        <span>SENSITIVITI <em id="sens-display">1.00</em></span>
+        <input id="setting-sens" type="range" min="0.2" max="3" step="0.05" value="1">
+      </label>
+      <label class="setting-row">
+        <span>VOLUME <em id="vol-display">50%</em></span>
+        <input id="setting-vol" type="range" min="0" max="1" step="0.05" value="0.5">
+      </label>
+      <button id="btn-settings-back" class="btn primary">KEMBALI</button>
+    </div>
   </div>
-  <div id="damage-flash"></div>
+
+  <div id="credits" class="screen hidden">
+    <div class="panel">
+      <div class="eyebrow">KREDIT</div>
+      <h2>KREDIT ASET</h2>
+      <p class="credits-text">
+        Grafik dan kesan bunyi dijana secara prosedur menggunakan Three.js
+        dan Web Audio API. Tiada aset berhak cipta pihak ketiga digunakan.
+      </p>
+      <button id="btn-credits-back" class="btn primary">KEMBALI</button>
+    </div>
+  </div>
+
+  <div id="pause" class="screen hidden">
+    <div class="panel">
+      <div class="eyebrow">MISI DIJEDA</div>
+      <h2>REHAT</h2>
+      <button id="btn-resume" class="btn primary">SAMBUNG</button>
+      <button id="btn-restart" class="btn">ULANG</button>
+      <button id="btn-quit" class="btn">KELUAR KE MENU</button>
+    </div>
+  </div>
+
+  <div id="gameover" class="screen hidden">
+    <div class="panel">
+      <div class="eyebrow" id="gameover-eyebrow">LAPORAN MISI</div>
+      <h2 id="gameover-title">MISI BERJAYA</h2>
+      <div class="stats">
+        <div class="stat"><span>SKOR</span><b id="stat-score">0</b></div>
+        <div class="stat"><span>BUNUHAN</span><b id="stat-kills">0</b></div>
+        <div class="stat"><span>TEPAT KEPALA</span><b id="stat-headshots">0</b></div>
+        <div class="stat"><span>MASA</span><b id="stat-time">00:00</b></div>
+        <div class="stat"><span>GELOMBANG</span><b id="stat-wave">1 / 5</b></div>
+        <div class="stat grade"><span>GRED</span><b id="stat-grade">A</b></div>
+      </div>
+      <div class="best-line">SKOR TERBAIK: <span id="best-score-over">00000</span></div>
+      <button id="btn-again" class="btn primary">MAIN SEMULA</button>
+      <button id="btn-gameover-menu" class="btn">KELUAR KE MENU</button>
+    </div>
+  </div>
+
   <script type="importmap">
   {
     "imports": {
